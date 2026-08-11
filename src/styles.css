@@ -1,0 +1,45 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #08080c;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #ff2e63;
+  outline-offset: 2px;
+}
+
+@media (max-width: 520px) {
+  body {
+    background: #0a0a0f;
+  }
+
+  #root > div {
+    padding: 0 !important;
+  }
+
+  #root > div > div {
+    width: 100% !important;
+    height: 100vh !important;
+    min-height: 100vh !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+  }
+}

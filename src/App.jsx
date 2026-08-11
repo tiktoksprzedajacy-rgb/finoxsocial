@@ -37,11 +37,16 @@ const CRATE_TIERS = [
 ];
 
 const CRATES = [
-  { id: "start", name: "Skrzynka Startowa", price: 50, color: "#4ADE80" },
-  { id: "silver", name: "Skrzynka Srebrna", price: 150, color: "#94A3B8" },
-  { id: "gold", name: "Skrzynka Złota", price: 400, color: "#FBBF24" },
-  { id: "diamond", name: "Skrzynka Diamentowa", price: 1000, color: "#38BDF8" },
-  { id: "legend", name: "Skrzynka Legendarna", price: 2500, color: "#F472B6" },
+  { id: "start", name: "Skrzynka Startowa", price: 1, color: "#4ADE80" },
+  { id: "bronze", name: "Skrzynka Brązowa", price: 10, color: "#B87333" },
+  { id: "silver", name: "Skrzynka Srebrna", price: 25, color: "#94A3B8" },
+  { id: "ruby", name: "Skrzynka Rubinowa", price: 75, color: "#FB7185" },
+  { id: "gold", name: "Skrzynka Złota", price: 150, color: "#FBBF24" },
+  { id: "sapphire", name: "Skrzynka Szafirowa", price: 250, color: "#38BDF8" },
+  { id: "amethyst", name: "Skrzynka Ametystowa", price: 400, color: "#A78BFA" },
+  { id: "emerald", name: "Skrzynka Szmaragdowa", price: 600, color: "#34D399" },
+  { id: "diamond", name: "Skrzynka Diamentowa", price: 800, color: "#67E8F9" },
+  { id: "legend", name: "Skrzynka Legendarna", price: 1000, color: "#F472B6" },
 ];
 
 const BUBBLES = [
@@ -93,6 +98,19 @@ function encodePw(pw) { try { return btoa(unescape(encodeURIComponent(pw))); } c
 function todayKey() { return new Date().toISOString().slice(0, 10); }
 function fmtPts(n) { return Math.round(n).toLocaleString("pl-PL"); }
 function gradFor(seed) { const s = String(seed).split("").reduce((a, c) => a + c.charCodeAt(0), 0); return GRADIENTS[s % GRADIENTS.length]; }
+
+const storage = {
+  async get(key) {
+    const value = window.localStorage.getItem(key);
+    return value === null ? null : { value };
+  },
+  async set(key, value) {
+    window.localStorage.setItem(key, value);
+  },
+  async delete(key) {
+    window.localStorage.removeItem(key);
+  },
+};
 
 function emptyDb() {
   return { users: { finox: makeAdminUser() }, posts: [], sounds: [
@@ -154,13 +172,13 @@ export default function FinoxApp() {
   useEffect(() => {
     (async () => {
       try {
-        const res = await window.storage.get(STORAGE_KEY, true);
+        const res = await storage.get(STORAGE_KEY);
         const loaded = ensureAdmin(res ? JSON.parse(res.value) : emptyDb());
         setDb(loaded);
-        if (!res) await window.storage.set(STORAGE_KEY, JSON.stringify(loaded), true);
+        if (!res) await storage.set(STORAGE_KEY, JSON.stringify(loaded));
       } catch { setDb(emptyDb()); }
       try {
-        const s = await window.storage.get(SESSION_KEY, false);
+        const s = await storage.get(SESSION_KEY);
         if (s) setSession(JSON.parse(s.value));
       } catch {}
       setReady(true);
@@ -169,7 +187,7 @@ export default function FinoxApp() {
 
   const persist = useCallback(async (next) => {
     setDb(next);
-    try { await window.storage.set(STORAGE_KEY, JSON.stringify(next), true); } catch {}
+    try { await storage.set(STORAGE_KEY, JSON.stringify(next)); } catch {}
   }, []);
 
   const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(null), 2600); };
@@ -192,7 +210,7 @@ export default function FinoxApp() {
         while (accrued >= 3600) { accrued -= 3600; points += 1; }
         const nu = { ...u, accruedSeconds: accrued, points, lastSeenAt: now };
         const next = { ...prev, users: { ...prev.users, [user.username]: nu } };
-        window.storage.set(STORAGE_KEY, JSON.stringify(next), true).catch(() => {});
+        storage.set(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
         return next;
       });
     }, 30000);
@@ -205,7 +223,7 @@ export default function FinoxApp() {
       if (!u) return prev;
       const nu = typeof patch === "function" ? patch(u) : { ...u, ...patch };
       const next = { ...prev, users: { ...prev.users, [username]: nu } };
-      window.storage.set(STORAGE_KEY, JSON.stringify(next), true).catch(() => {});
+      storage.set(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
       return next;
     });
   }
@@ -223,17 +241,17 @@ export default function FinoxApp() {
     };
     const next = { ...db, users: { ...db.users, [uname]: newUser } };
     persist(next);
-    setSession({ username: uname }); window.storage.set(SESSION_KEY, JSON.stringify({ username: uname }), false).catch(() => {});
+    setSession({ username: uname }); storage.set(SESSION_KEY, JSON.stringify({ username: uname })).catch(() => {});
     showToast("Witaj w Finox!");
   }
   function login() {
     const uname = authForm.username.trim().toLowerCase();
     const u = db.users[uname];
     if (!u || u.pw !== encodePw(authForm.password)) return showToast("Błędny login lub hasło");
-    setSession({ username: uname }); window.storage.set(SESSION_KEY, JSON.stringify({ username: uname }), false).catch(() => {});
+    setSession({ username: uname }); storage.set(SESSION_KEY, JSON.stringify({ username: uname })).catch(() => {});
     showToast(`Cześć, ${uname}!`);
   }
-  function logout() { setSession(null); window.storage.delete(SESSION_KEY, false).catch(() => {}); setView("feed"); }
+  function logout() { setSession(null); storage.delete(SESSION_KEY).catch(() => {}); setView("feed"); }
 
   if (!ready || !db) return <div style={S.pageWrap}><div style={S.phone}><div style={S.centerFill}>Ładowanie Finox…</div></div></div>;
 
@@ -362,8 +380,8 @@ function PostCard({ post, db, showToast }) {
   const author = db.users[post.author];
   return (
     <div style={S.card}>
-      <div style={{ height: 210, borderRadius: 12, background: `linear-gradient(135deg, ${g1}, ${g2})`, display: "flex", alignItems: "center", justifyContent: "center", position: "relative" }}>
-        <Play size={40} color="rgba(255,255,255,0.85)" />
+      <div style={{ height: 210, borderRadius: 12, background: `linear-gradient(135deg, ${g1}, ${g2})`, display: "flex", alignItems: "center", justifyContent: "center", position: "relative", overflow: "hidden" }}>
+        {post.videoUrl ? <video src={post.videoUrl} controls playsInline style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <Play size={40} color="rgba(255,255,255,0.85)" />}
         <div style={{ position: "absolute", bottom: 8, left: 10, fontSize: 11, background: "rgba(0,0,0,0.4)", padding: "3px 8px", borderRadius: 20, display: "flex", alignItems: "center", gap: 4 }}>
           <Music2 size={11} /> {post.sound}
         </div>
@@ -388,6 +406,8 @@ function PostCard({ post, db, showToast }) {
 function AddPost({ db, persist, user, setView, showToast }) {
   const [caption, setCaption] = useState("");
   const [sound, setSound] = useState(db.sounds[0]?.title || "");
+  const [videoFile, setVideoFile] = useState(null);
+  const [videoUrl, setVideoUrl] = useState("");
   const [camOn, setCamOn] = useState(false);
   const [camErr, setCamErr] = useState("");
   const videoRef = useRef(null);
@@ -412,9 +432,9 @@ function AddPost({ db, persist, user, setView, showToast }) {
   function publish() {
     if (!caption.trim()) return showToast("Dodaj opis filmiku");
     const randomSound = db.sounds[Math.floor(Math.random() * db.sounds.length)];
-    const post = { id: uid(), author: user.username, caption: caption.trim(), sound: randomSound ? `${randomSound.title} — ${randomSound.artist}` : sound, likes: 0, createdAt: Date.now() };
+    const post = { id: uid(), author: user.username, caption: caption.trim(), sound: randomSound ? `${randomSound.title} — ${randomSound.artist}` : sound, videoName: videoFile?.name || "", videoUrl, likes: 0, createdAt: Date.now() };
     persist({ ...db, posts: [post, ...db.posts] });
-    setCaption(""); streamRef.current?.getTracks().forEach((t) => t.stop()); setCamOn(false);
+    setCaption(""); setVideoFile(null); setVideoUrl(""); streamRef.current?.getTracks().forEach((t) => t.stop()); setCamOn(false);
     showToast("Opublikowano! Losowy dźwięk został dobrany.");
     setView("feed");
   }
@@ -429,6 +449,16 @@ function AddPost({ db, persist, user, setView, showToast }) {
           </div>}
       </div>
       <button style={S.secondaryBtn} onClick={toggleCamera}><Camera size={15} /> {camOn ? "Wyłącz kamerkę" : "Włącz kamerkę"}</button>
+      <label style={{ ...S.secondaryBtn, marginTop: 8 }}>
+        <Video size={15} /> {videoFile ? videoFile.name : "Wybierz film z urządzenia"}
+        <input type="file" accept="video/*" hidden onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          if (videoUrl) URL.revokeObjectURL(videoUrl);
+          setVideoFile(file);
+          setVideoUrl(URL.createObjectURL(file));
+        }} />
+      </label>
       <textarea style={{ ...S.input, marginTop: 12, minHeight: 60 }} placeholder="Opisz swój filmik…" value={caption} onChange={(e) => setCaption(e.target.value)} />
       <div style={{ fontSize: 12, color: S.textDim, margin: "10px 0 4px" }}>Dźwięk zostanie wylosowany z biblioteki przy publikacji ({db.sounds.length} dostępnych)</div>
       <button style={S.primaryBtn} onClick={publish}>Opublikuj</button>
@@ -438,11 +468,12 @@ function AddPost({ db, persist, user, setView, showToast }) {
 
 function Sounds({ db, persist, user, showToast }) {
   const [title, setTitle] = useState(""); const [artist, setArtist] = useState("");
+  const [audioFile, setAudioFile] = useState(null);
   function addSound() {
     if (!title.trim()) return showToast("Podaj tytuł utworu");
-    const s = { id: uid(), title: title.trim(), artist: artist.trim() || "Nieznany", addedBy: user.username };
+    const s = { id: uid(), title: title.trim(), artist: artist.trim() || "Nieznany", fileName: audioFile?.name || "", addedBy: user.username };
     persist({ ...db, sounds: [s, ...db.sounds] });
-    setTitle(""); setArtist(""); showToast("Dodano dźwięk do biblioteki");
+    setTitle(""); setArtist(""); setAudioFile(null); showToast("Dodano dźwięk do biblioteki");
   }
   return (
     <div style={{ padding: 14 }}>
@@ -450,13 +481,17 @@ function Sounds({ db, persist, user, showToast }) {
         <div style={{ fontWeight: 700, marginBottom: 8, fontSize: 13 }}>Dodaj nowy dźwięk</div>
         <input style={S.input} placeholder="Tytuł utworu" value={title} onChange={(e) => setTitle(e.target.value)} />
         <input style={{ ...S.input, marginTop: 8 }} placeholder="Wykonawca" value={artist} onChange={(e) => setArtist(e.target.value)} />
+        <label style={{ ...S.secondaryBtn, marginTop: 8 }}>
+          <Music2 size={15} /> {audioFile ? audioFile.name : "Dodaj MP3, M4A lub WAV"}
+          <input type="file" accept=".mp3,.m4a,.wav,audio/mpeg,audio/mp4,audio/wav" hidden onChange={(e) => setAudioFile(e.target.files?.[0] || null)} />
+        </label>
         <button style={{ ...S.primaryBtn, marginTop: 10 }} onClick={addSound}>Dodaj do biblioteki</button>
       </div>
       <div style={{ marginTop: 14, fontSize: 12, color: S.textDim, marginBottom: 6 }}>Biblioteka ({db.sounds.length})</div>
       {db.sounds.map((s) => (
         <div key={s.id} style={S.row}>
           <div style={{ width: 34, height: 34, borderRadius: 8, background: S.pink, display: "flex", alignItems: "center", justifyContent: "center" }}><Music2 size={16} /></div>
-          <div><div style={{ fontWeight: 600, fontSize: 13 }}>{s.title}</div><div style={{ fontSize: 11, color: S.textDim }}>{s.artist}</div></div>
+          <div><div style={{ fontWeight: 600, fontSize: 13 }}>{s.title}</div><div style={{ fontSize: 11, color: S.textDim }}>{s.artist}{s.fileName ? ` · ${s.fileName}` : ""}</div></div>
         </div>
       ))}
     </div>
